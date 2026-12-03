@@ -192,7 +192,7 @@ function addStamens(fr, L, fid, pid) {
     const hinge = fr.dir([-sa, ca, 0]), freq = rnd(.5, 1), phase = rnd(0, TAU);
     for (let k = 0; k < 420; k++) {
       const t = rand(), p = at(t), j = .007 * L, c = pist ? [.72, .8, .42] : mix3([.8, .86, .36], [.97, .8, .2], t), sh = rnd(.7, 1.15);
-      putS(SP, fr.pt([p[0] + rnd(-j, j), p[1] + rnd(-j, j), p[2] + rnd(-j, j)]), c.map(x => Math.min(1, x * sh)), [0, 0, 0], [fid, pid, 1, .3 + .7 * (.45 + .55 * t)], [...hinge, .1 * t], [rand(), freq, phase, 0]);
+      putS(SP, fr.pt([p[0] + rnd(-j, j), p[1] + rnd(-j, j), p[2] + rnd(-j, j)]), c.map(x => Math.min(1, x * sh)), [0, 0, 0], [fid, pid, 1, .3 + .7 * (.45 + .55 * t)], [...hinge, -.1 * t - .001], [rand(), freq, phase, 0]);
     }
     const tip = at(1), t0 = at(.96), ax = norm([tip[0] - t0[0], tip[1] - t0[1], tip[2] - t0[2]]), side = norm(cross(ax, [ca, sa, .3]));
     for (let k = 0; k < (pist ? 140 : 360); k++) {
@@ -200,7 +200,7 @@ function addStamens(fr, L, fid, pid) {
       const along = pist ? ax : side, o2 = cross(along, pist ? side : ax), hl = (pist ? .02 : .075) * L;
       const p = [0, 1, 2].map(q => tip[q] + along[q] * s * hl + (o2[q] * Math.cos(th) + (pist ? side[q] : ax[q]) * Math.sin(th)) * rr);
       const c = pist ? [.45, .5, .22] : mix3([.55, .2, .05], [.92, .5, .15], rand());
-      putS(SP, fr.pt(p), c, [0, 0, 0], [fid, pid, 1, .95], [...hinge, .1], [rand(), freq, phase, 0]);
+      putS(SP, fr.pt(p), c, [0, 0, 0], [fid, pid, 1, .95], [...hinge, -.1], [rand(), freq, phase, 0]);
     }
   }
 }
@@ -254,6 +254,9 @@ function buildStatic() {
   addLeaf(FL[2], 2, .5, [.25, .9, .3], .5, .85);
   addLeaf(FL[2], 2, .25, [.5, .6, .4], -.2, .78);
   addLeaf(FL[3], 3, .7, [-.6, .6, .2], 2.7, .65);
+  addLeaf(FL[0], 0, .35, [.45, .8, .3], .9, .72);
+  addLeaf(FL[1], 1, .72, [-.4, .85, .3], 3.4, .7);
+  addLeaf(FL[4], 4, .5, [-.6, .5, .4], 3.0, .74);
   FL.forEach((f, i) => { if (f.kind === 'bud') { const pid = PID++; f.pids = [pid]; petalInfo[pid] = { mid: f.c, fid: i }; addBud(f, i, pid); } else addLily(f, i); });
   const bud = FL.find(f => f.kind === 'bud'); L5.c = bud.c; L5.a = bud.a; L5.bud = bud; addLily(L5, 5);
 }
@@ -353,7 +356,8 @@ void main(){
   if (aB.w != 0.0) p = F.xyz + rotA(p - F.xyz, aB.xyz, aB.w*(sin(uT*aC.y + aC.z) + G.w*2.6*sin(uT*7.0 + aC.z*3.0)));
   if (aA.z > .99) {                                     // x: how far petals have unfolded, y: scale (bud swelling)
     vec4 X2 = uX2[fid];
-    if (X2.x < .999 && dot(aB.xyz, aB.xyz) > .01) p = F.xyz + rotA(p - F.xyz, normalize(aB.xyz), -(1.0 - X2.x)*1.05);
+    if (X2.x < .999 && dot(aB.xyz, aB.xyz) > .01) p = F.xyz + rotA(p - F.xyz, normalize(aB.xyz), -(1.0 - X2.x)*X2.z);
+    if (aB.w < 0.0) p = F.xyz + (p - F.xyz)*mix(.3, 1.0, X2.x);   // stamens tuck in while the lily sleeps
     p = F.xyz + (p - F.xyz)*X2.y;
   }
   if (aA.z > .99) p += G.w*.045*flow(p*2.5, uT*6.0);      // each petal breathes on its own hinge
@@ -470,6 +474,7 @@ function resetState() {
   t = 0; mode = 'lily'; textStarted = false;
   FL.forEach(f => Object.assign(f, { th: 0, om: 0, glow: 0, ruf: 0, open: 0, ot: 0, rev: 0, taps: 0, swell: 0 }));
   Object.assign(L5, { th: 0, om: 0, glow: 0, ruf: 0, burst: 0, bloom: 0, rev: 0 });
+  FL.forEach(f => { f.openAt = 0; f.bloom = (f.kind === 'bud' || P.has('skip')) ? 1 : 0; });
   Object.assign(game, { on: false, round: 1, hits: 0, cur: null, next: 0, sparks: [], winAt: 0, last: null, cool: 0 });
   fall.forEach(p => { p.on = 0; p.o = [0, 0, 0]; p.ang = 0; });
   tText = Math.max(...FL.map(f => f.gs)) + 4.4;
@@ -515,6 +520,7 @@ function step(dt) {
   }
   // the bud: swells a little per tap, bursts on the third into a lily
   for (const f of FL) if (f.kind === 'bud') { f.swell = f.swell || 1; f.swell += (1 + .12 * Math.min(f.taps, 2) - f.swell) * (1 - Math.exp(-dt * 4)); }
+  for (const f of FL) if (f.openAt) f.bloom = 1 - Math.pow(1 - clamp((t - f.openAt) / 3.2), 3);
   L5.th = L5.bud.th; L5.glow *= Math.exp(-dt * .75); L5.ruf *= Math.exp(-dt * 1.1);
   if (L5.burst) { const k = t - L5.burst; L5.rev = clamp(k / 1.4); L5.bloom = 1 - Math.pow(1 - clamp(k / 3.2), 3); }
   // falling petals: gravity + quadratic air drag + tumble
@@ -531,11 +537,11 @@ function step(dt) {
   // ---- mini-game: catch the golden light ----
   if (mode === 'lily' && t > tText - 1.5 && !game.winAt) {
     if (!game.on) { game.on = true; setRound(1); }
-    if (game.round === 1 && L5.burst && L5.bloom > .85) { setRound(2); game.next = t + 1.2; }
+    if (game.round === 1 && FL.every(f => f.kind === 'bud' || f.bloom > .85) && L5.bloom > .85) { setRound(2); game.next = t + 1.2; }
     const c = game.cur;
     if (c && t - c.t0 > (c.hit ? .5 : G_FLY + G_LIVE + G_FADE)) { game.cur = null; game.next = t + rnd(.8, 1.7); }
     if (game.round === 2 && !game.cur && t > game.next) {
-      const targets = [...FL.filter(f => f.kind === 'lily'), ...(L5.bloom > .9 ? [L5] : [])].filter(f => f !== game.last || Math.random() < .25);
+      const targets = [...FL.filter(f => f.kind === 'lily' || f.kind === 'droop'), ...(L5.bloom > .9 ? [L5] : [])].filter(f => f !== game.last || Math.random() < .25);
       const f = pick(targets), fid = f === L5 ? 5 : FL.indexOf(f);
       game.cur = { f, p: pick(GPTS[fid]), t0: t, hit: 0, side: rand() < .5 ? -1 : 1 }; game.last = f;
     }
@@ -569,8 +575,12 @@ const up = () => {
     if (f === L5) { L5.glow = 1; L5.ruf = 1; L5.bud.om += (rand() < .5 ? -1 : 1) * .3; }
     else if (f && f.kind === 'bud' && mode === 'lily' && !L5.burst) {
       f.taps++; f.glow = 1; f.ruf = 1; f.om += (rand() < .5 ? -1 : 1) * .45;
-      if (game.round === 1) dots(f.taps);
       if (f.taps >= 3) { L5.burst = t; L5.glow = 1; }
+      if (game.round === 1) dots(woken());
+    }
+    else if (f && mode === 'lily' && f.kind !== 'bud' && !f.openAt && f.bloom < 1) {      // wake a sleeping lily
+      f.openAt = t; f.glow = 1; f.ruf = 1; f.om += (rand() < .5 ? -1 : 1) * .3;
+      if (game.round === 1) dots(woken());
     }
     else if (f) { if (mode === 'peony' && f.ot === 0) f.ot = 1; else f.glow = 1; f.ruf = 1; f.om += (rand() < .5 ? -1 : 1) * .3; }
   }
@@ -611,7 +621,8 @@ function tryCatch(f, x, y) {
   }
 }
 // round 1: wake the bud (3 taps) · round 2: catch 5 golden lights
-const ROUNDS = { 1: [3, 'Round 1 ✦ wake the sleeping bud — tap it three times'], 2: [5, 'Round 2 ✦ catch the golden light — tap the flower it touches'] };
+const woken = () => FL.filter(f => f.kind !== 'bud' && f.openAt).length + (L5.burst ? 1 : 0);
+const ROUNDS = { 1: [5, 'Round 1 ✦ wake all five lilies — tap each one (the bud needs three taps)'], 2: [5, 'Round 2 ✦ catch the golden light — tap the flower it touches'] };
 function dots(n) { [...$('prog').children].forEach((d, i) => d.classList.toggle('on', i < n)); }
 function setRound(r) {
   game.round = r; const [n, txt] = ROUNDS[r];
@@ -689,7 +700,7 @@ function draw() {
   const budGone = L5.burst ? 1 - clamp((t - L5.burst) / .45) : 1;
   gl.uniform4fv(PS_.u.uFl, [...FL.flatMap(f => [...f.c, f.th]), ...L5.c, L5.th]);
   gl.uniform4fv(PS_.u.uG, [...FL.flatMap(f => [mode === 'peony' ? 0 : f.glow, f.rev, f.L, mode === 'peony' ? 0 : f.ruf]), mode === 'peony' ? 0 : L5.glow, L5.rev, L5.L, mode === 'peony' ? 0 : L5.ruf]);
-  gl.uniform4fv(PS_.u.uX2, [...FL.flatMap(f => [1, f.kind === 'bud' ? (f.swell || 1) * budGone : 1, 0, 0]), L5.bloom, 1, 0, 0]);
+  gl.uniform4fv(PS_.u.uX2, [...FL.flatMap(f => [f.kind === 'bud' ? 1 : f.bloom, f.kind === 'bud' ? (f.swell || 1) * budGone : 1, f.kind === 'droop' ? .45 : 1.05, 0]), L5.bloom, 1, 1.05, 0]);
   gl.uniform4fv(PS_.u.uPa, fall.flatMap(p => [...p.ax, p.ang]));
   gl.uniform4fv(PS_.u.uPo, fall.flatMap(p => [...p.o, p.on]));
   gl.uniform4fv(PS_.u.uPp, fall.flatMap(p => [...p.piv, 0]));
