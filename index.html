@@ -87,6 +87,7 @@ FL.forEach(f => { f.a = norm(f.a); f.R = f.kind === 'lily' ? f.L * .74 : .46; })
 
 const LP = {
   crimson: { base: [0.82, 0.05, 0.30], edge: [0.98, 0.36, 0.58], deep: [0.44, 0.0, 0.15] },
+  coral:   { base: [0.96, 0.30, 0.26], edge: [1.0, 0.64, 0.52],  deep: [0.55, 0.04, 0.08] },
   rose:    { base: [0.90, 0.14, 0.32], edge: [1.0, 0.50, 0.62],  deep: [0.52, 0.02, 0.16] },
   fuchsia: { base: [0.66, 0.06, 0.62], edge: [0.94, 0.44, 0.90], deep: [0.30, 0.0, 0.34] },
 };
@@ -238,6 +239,7 @@ function addLily(f, fid) {
   }
   if (!droop) { const pid = PID++; f.pids.push(pid); petalInfo[pid] = { mid: fr.pt([0, 0, f.L * .4]), fid }; addStamens(fr, f.L, fid, pid); }
 }
+const L5 = { kind: 'lily', pal: 'coral', L: .98 };
 function buildStatic() {
   FL.forEach((f, i) => addStem(f, i));
   addLeaf(FL[0], 0, .6, [-.3, .9, .3], 2.8, .85);
@@ -246,6 +248,7 @@ function buildStatic() {
   addLeaf(FL[2], 2, .25, [.5, .6, .4], -.2, .78);
   addLeaf(FL[3], 3, .7, [-.6, .6, .2], 2.7, .65);
   FL.forEach((f, i) => { if (f.kind === 'bud') { const pid = PID++; f.pids = [pid]; petalInfo[pid] = { mid: f.c, fid: i }; addBud(f, i, pid); } else addLily(f, i); });
+  const bud = FL.find(f => f.kind === 'bud'); L5.c = bud.c; L5.a = bud.a; L5.bud = bud; addLily(L5, 5);
 }
 
 // ======================= peonies (procedural in the shader) =======================
@@ -297,9 +300,9 @@ function buildPeonies() {
 // ======================= WebGL =======================
 const cv = $('gl'), gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
 if (!gl) { $('err').style.display = 'grid'; throw new Error('no webgl'); }
-const COMMON = `
+const COMMON_SRC = `
 uniform mat3 uR; uniform float uT, uF, uAsp, uPs;
-uniform vec4 uFl[5]; uniform vec4 uG[5]; uniform vec3 uRoot; uniform vec3 uAura;
+uniform vec4 uFl[NF]; uniform vec4 uG[NF]; uniform vec3 uRoot; uniform vec3 uAura;
 const vec3 LIGHT = vec3(${LIGHT.map(x => x.toFixed(4)).join(',')});
 vec3 rotA(vec3 v, vec3 k, float a){ float c = cos(a), s = sin(a); return v*c + cross(k, v)*s + k*dot(k, v)*(1.0 - c); }
 vec3 flow(vec3 p, float t){
@@ -324,17 +327,23 @@ vec4 streak(vec4 pos, vec3 c, vec4 F, float kind, float seed, float freq){
   gl_Position = pos; gl_PointSize = 1.0;
   return vec4(c, a*.8);
 }`;
+const COMMON = n => COMMON_SRC.replace(/NF/g, n);
 const VS_S = `
 attribute vec3 aPos, aCol, aV; attribute vec4 aA, aB, aC;
-uniform vec4 uPa[24], uPo[24], uPp[24]; uniform float uHair;
+uniform vec4 uPa[30], uPo[30], uPp[30]; uniform vec4 uX2[6]; uniform float uHair;
 varying vec4 vC;
-${COMMON}
+${COMMON(6)}
 void main(){
   int fid = int(aA.x + .5); vec4 F = uFl[fid]; vec4 G = uG[fid];
   float kind = aC.w;
   if (aA.w > G.y) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vC = vec4(0.0); return; }
   vec3 p = aPos;
   if (aB.w != 0.0) p = F.xyz + rotA(p - F.xyz, aB.xyz, aB.w*(sin(uT*aC.y + aC.z) + G.w*2.6*sin(uT*7.0 + aC.z*3.0)));
+  if (aA.z > .99) {                                     // x: how far petals have unfolded, y: scale (bud swelling)
+    vec4 X2 = uX2[fid];
+    if (X2.x < .999 && dot(aB.xyz, aB.xyz) > .01) p = F.xyz + rotA(p - F.xyz, normalize(aB.xyz), -(1.0 - X2.x)*1.05);
+    p = F.xyz + (p - F.xyz)*X2.y;
+  }
   if (aA.z > .99) p += G.w*.045*flow(p*2.5, uT*6.0);      // each petal breathes on its own hinge
   p += .03*flow(p, uT) + .008*flow(p*3.7 + 4.0, uT*1.9);
   p += .003*vec3(sin(uT*2.3 + aC.x*90.0), cos(uT*2.9 + aC.x*70.0), sin(uT*1.7 + aC.x*50.0));
@@ -357,7 +366,7 @@ const VS_P = `
 attribute vec4 aG, aPp, aQ; attribute vec3 aC1, aC2;
 uniform vec4 uO[5]; uniform vec3 uX[5], uY[5], uZ[5];
 varying vec4 vC;
-${COMMON}
+${COMMON(5)}
 void main(){
   int fid = int(aPp.w + .5); vec4 F = uFl[fid]; vec4 G = uG[fid]; vec4 O = uO[fid];
   float u = aG.x, v = aG.y, kind = aQ.w, open = O.x, R = G.z;
@@ -417,7 +426,7 @@ function program(vs, attrs, unis) {
   return { pr, a, u, attrs, stride: attrs.reduce((s, x) => s + x[1], 0) * 4 };
 }
 const UC = ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uFl', 'uG', 'uRoot', 'uAura'];
-const PS_ = program(VS_S, [['aPos', 3], ['aCol', 3], ['aV', 3], ['aA', 4], ['aB', 4], ['aC', 4]], [...UC, 'uPa', 'uPo', 'uPp', 'uHair']);
+const PS_ = program(VS_S, [['aPos', 3], ['aCol', 3], ['aV', 3], ['aA', 4], ['aB', 4], ['aC', 4]], [...UC, 'uPa', 'uPo', 'uPp', 'uX2', 'uHair']);
 const PP_ = program(VS_P, [['aG', 4], ['aPp', 4], ['aQ', 4], ['aC1', 3], ['aC2', 3]], [...UC, 'uO', 'uX', 'uY', 'uZ']);
 function vbo(arr, stride) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return { b, n: arr.length / (stride / 4) }; }
 function bind(prog, o) {
@@ -435,10 +444,11 @@ FL.forEach(f => { const fr = frameOf(f.c, f.a); f.X = fr.X; f.Y = fr.Y; f.Z = fr
 // ======================= state & physics =======================
 let t = 0, last = 0, mode = 'lily', textStarted = false, tText = 0, tPeony = 0;
 const cam = { yaw: 0, yv: 0, px: 0, py: 0, tx: 0, ty: 0 };
-const fall = Array.from({ length: 24 }, () => ({ on: 0, ax: [0, 1, 0], ang: 0, w: 0, o: [0, 0, 0], v: [0, 0, 0], piv: [0, 0, 0] }));
+const fall = Array.from({ length: 30 }, () => ({ on: 0, ax: [0, 1, 0], ang: 0, w: 0, o: [0, 0, 0], v: [0, 0, 0], piv: [0, 0, 0] }));
 function resetState() {
   t = 0; mode = 'lily'; textStarted = false;
-  FL.forEach(f => Object.assign(f, { th: 0, om: 0, glow: 0, ruf: 0, open: 0, ot: 0, rev: 0 }));
+  FL.forEach(f => Object.assign(f, { th: 0, om: 0, glow: 0, ruf: 0, open: 0, ot: 0, rev: 0, taps: 0, swell: 0 }));
+  Object.assign(L5, { th: 0, om: 0, glow: 0, ruf: 0, burst: 0, bloom: 0, rev: 0 });
   fall.forEach(p => { p.on = 0; p.o = [0, 0, 0]; p.ang = 0; });
   tText = Math.max(...FL.map(f => f.gs)) + 4.4;
 }
@@ -481,6 +491,10 @@ function step(dt) {
     f.open += (f.ot - f.open) * (1 - Math.exp(-dt * .5));
     f.rev = clamp((t - f.gs) / 4.2);
   }
+  // the bud: swells a little per tap, bursts on the third into a lily
+  for (const f of FL) if (f.kind === 'bud') { f.swell = f.swell || 1; f.swell += (1 + .12 * Math.min(f.taps, 2) - f.swell) * (1 - Math.exp(-dt * 4)); }
+  L5.th = L5.bud.th; L5.glow *= Math.exp(-dt * .75); L5.ruf *= Math.exp(-dt * 1.1);
+  if (L5.burst) { const k = t - L5.burst; L5.rev = clamp(k / 1.4); L5.bloom = 1 - Math.pow(1 - clamp(k / 3.2), 3); }
   // falling petals: gravity + quadratic air drag + tumble
   for (const p of fall) if (p.on) {
     const sp = Math.hypot(...p.v);
@@ -498,7 +512,8 @@ function step(dt) {
 const ptr = { x: 0, y: 0, down: false, grab: null, st: 0, moved: 0 };
 function nearest(x, y) {
   const R = camR(); let best = 1e9, out = null;
-  for (const f of FL) { if (f.rev < .6) continue; const s = toScreen(swayPt(f.c, f.th), R), r = (f.kind === 'lily' ? .55 : .35) * f.L * Fz / s[2] * H / 2, d = Math.hypot(s[0] - x, s[1] - y); if (d < r && d < best) { best = d; out = f; } }
+  const list = L5.burst && mode !== 'peony' ? [...FL.filter(f => f.kind !== 'bud'), L5] : FL;
+  for (const f of list) { if (f.rev < .6) continue; const hc = f.kind === 'bud' ? f.c.map((x, i) => x + f.a[i] * f.L * .5) : f.c; const s = toScreen(swayPt(hc, f.th), R), r = (f.kind === 'lily' ? .55 : f.kind === 'bud' ? .45 : .35) * f.L * Fz / s[2] * H / 2, d = Math.hypot(s[0] - x, s[1] - y); if (d < r && d < best) { best = d; out = f; } }
   return out;
 }
 cv.addEventListener('pointerdown', e => { Object.assign(ptr, { x: e.clientX, y: e.clientY, down: true, st: performance.now(), moved: 0, grab: nearest(e.clientX, e.clientY) }); cv.setPointerCapture(e.pointerId); });
@@ -512,7 +527,12 @@ const up = () => {
   if (!ptr.down) return; ptr.down = false;
   if (ptr.moved < 12 && performance.now() - ptr.st < 350) {
     const f = ptr.grab || nearest(ptr.x, ptr.y);
-    if (f) { if (mode === 'peony' && f.ot === 0) f.ot = 1; else f.glow = 1; f.ruf = 1; f.om += (rand() < .5 ? -1 : 1) * .3; }
+    if (f === L5) { L5.glow = 1; L5.ruf = 1; L5.bud.om += (rand() < .5 ? -1 : 1) * .3; }
+    else if (f && f.kind === 'bud' && mode === 'lily' && !L5.burst) {
+      f.taps++; f.glow = 1; f.ruf = 1; f.om += (rand() < .5 ? -1 : 1) * .45;
+      if (f.taps >= 3) { L5.burst = t; L5.glow = 1; }
+    }
+    else if (f) { if (mode === 'peony' && f.ot === 0) f.ot = 1; else f.glow = 1; f.ruf = 1; f.om += (rand() < .5 ? -1 : 1) * .3; }
   }
   ptr.grab = null;
 };
@@ -540,7 +560,7 @@ $('hb').addEventListener('click', e => {
 });
 function toPeonies() {
   ensurePeonies(); mode = 'peony'; tPeony = t;
-  FL.forEach(f => (f.pids || []).forEach(pid => {
+  [...FL, ...(L5.burst ? [L5] : [])].forEach(f => (f.pids || []).forEach(pid => {
     const p = fall[pid], mid = swayPt(petalInfo[pid].mid, f.th), out = norm([mid[0] - f.c[0], mid[1] - f.c[1], mid[2] - f.c[2] + .2]);
     Object.assign(p, { on: 1, piv: mid, o: [0, 0, 0], v: [out[0] * rnd(.4, .9), out[1] * .5 + rnd(0, .5), out[2] * .5], ax: norm([rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)]), ang: 0, w: rnd(1, 2.6) * (rand() < .5 ? -1 : 1) });
   }));
@@ -564,8 +584,10 @@ function draw() {
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   // static
   gl.useProgram(PS_.pr); setCommon(PS_, R);
-  gl.uniform4fv(PS_.u.uFl, FL.flatMap(f => [...f.c, f.th]));
-  gl.uniform4fv(PS_.u.uG, FL.flatMap(f => [mode === 'peony' ? 0 : f.glow, f.rev, f.L, mode === 'peony' ? 0 : f.ruf]));
+  const budGone = L5.burst ? 1 - clamp((t - L5.burst) / .45) : 1;
+  gl.uniform4fv(PS_.u.uFl, [...FL.flatMap(f => [...f.c, f.th]), ...L5.c, L5.th]);
+  gl.uniform4fv(PS_.u.uG, [...FL.flatMap(f => [mode === 'peony' ? 0 : f.glow, f.rev, f.L, mode === 'peony' ? 0 : f.ruf]), mode === 'peony' ? 0 : L5.glow, L5.rev, L5.L, mode === 'peony' ? 0 : L5.ruf]);
+  gl.uniform4fv(PS_.u.uX2, [...FL.flatMap(f => [1, f.kind === 'bud' ? (f.swell || 1) * budGone : 1, 0, 0]), L5.bloom, 1, 0, 0]);
   gl.uniform4fv(PS_.u.uPa, fall.flatMap(p => [...p.ax, p.ang]));
   gl.uniform4fv(PS_.u.uPo, fall.flatMap(p => [...p.o, p.on]));
   gl.uniform4fv(PS_.u.uPp, fall.flatMap(p => [...p.piv, 0]));
@@ -585,7 +607,7 @@ function draw() {
   if (mode === 'peony' && BP) { gl.useProgram(PP_.pr); bind(PP_, BP.hair); gl.drawArrays(gl.LINES, 0, BP.hair.n); bind(PP_, BP.str); gl.drawArrays(gl.LINES, 0, BP.str.n); }
   // soft bloom
   smx.clearRect(0, 0, sm.width, sm.height); smx.drawImage(cv, 0, 0, sm.width, sm.height);
-  blx.clearRect(0, 0, W, H); blx.globalAlpha = .45 + .45 * Math.max(...FL.map(f => f.glow)); blx.drawImage(sm, 0, 0, W, H);
+  blx.clearRect(0, 0, W, H); blx.globalAlpha = .45 + .45 * Math.max(L5.glow, ...FL.map(f => f.glow)); blx.drawImage(sm, 0, 0, W, H);
 }
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000 || .016) * TS; last = now;
