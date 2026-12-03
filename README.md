@@ -1,4 +1,4 @@
-# Flowers for you
+# Flowers for Nastia
 
 Coded 3D lilies that turn into peonies. Open: https://0aa.github.io/flowersfornasy/
 

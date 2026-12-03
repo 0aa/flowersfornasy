@@ -63,7 +63,7 @@ const P = new URLSearchParams(location.search);
 const NAME = P.get('name');
 const T1 = P.get('t1') || 'Who needs flowers?';
 const T2 = P.get('t2') || 'If u can code them!';
-const T3 = NAME ? `For you, ${NAME} ♥` : (P.get('t3') || 'For you ♥');
+const T3 = NAME ? `For you, ${NAME} ♥` : (P.get('t3') || 'Flowers for Nastia ♥');
 const NOTE = ['Oh, wait a minute…', "you don't actually like lilies.", 'Check this out 👀'];
 const $ = id => document.getElementById(id);
 const TS = Math.min(20, +P.get('ts') || 1);
