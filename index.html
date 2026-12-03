@@ -215,7 +215,7 @@ function addBud(f, fid, pid, Lb, cover) {               // cover: a green bud hi
     let n = fr.dir(norm([Math.cos(th), Math.sin(th), .25 - s * .5])); if (n[2] < 0) n = n.map(x => -x);
     let c = mix3([.26, .46, .14], [.72, .84, .42], smooth(.15, .9, s));   // neutral green: the colour inside stays a surprise if (rib < -.75) c = mix3(c, [.3, .4, .1], .6);
     const sh = (.3 + .8 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2])) * rnd(.85, 1.15);
-    const col = c.map(x => Math.min(1, x * sh)), A = [fid, cover ? -2 : pid, 1, cover ? .15 + .15 * s : .3 + .7 * s], B = [...fr.dir([1, 0, 0]), .05 * s], C = [rand(), .5, rnd(0, 6), 0];
+    const col = c.map(x => Math.min(1, x * sh)), A = [fid, cover ? -2 : pid, 1, cover ? .2 + .1 * s : .3 + .7 * s], B = [...fr.dir([1, 0, 0]), .05 * s], C = [rand(), .5, rnd(0, 6), 0];
     putS(SP, p, col, [0, 0, 0], A, B, C);
     if (i % 22 === 0) { const d = fr.dir(norm([Math.cos(th) + rnd(-.4, .4), Math.sin(th) + rnd(-.4, .4), rnd(-.3, .5)])).map(x => x * L * rnd(.02, .05)); putS(SH, p, [.9, .88, .5], d, A, B, [rand(), .5, 0, 1]); putS(SH, p, [1, 1, .85], d, A, B, [rand(), .5, 0, 2]); }
     if (i % 50 === 0) { const s2 = rand(), f2 = rnd(.6, 1.4); putS(SS, p, col, [0, 0, 0], A, B, [s2, f2, 0, 4]); putS(SS, p, col, [0, 0, 0], A, B, [s2, f2, 0, 3]); }
@@ -230,7 +230,7 @@ function addStem(f, fid) {
   for (let i = 0; i < 4200; i++) {
     const t = rand(), th = rnd(0, TAU), c = Q(t), n = [Math.cos(th), 0, Math.sin(th)], r = .03;
     const sh = (.25 + .75 * Math.max(0, n[0] * LIGHT[0] + Math.abs(n[2]) * LIGHT[2])) * rnd(.8, 1.15);
-    putS(SP, [c[0] + n[0] * r, c[1], c[2] + n[2] * r], [.22 * sh, .44 * sh, .13 * sh], [0, 0, 0], [fid, -1, t, t * .3], [0, 0, 1, 0], [rand(), 0, 0, 0]);
+    putS(SP, [c[0] + n[0] * r, c[1], c[2] + n[2] * r], [.22 * sh, .44 * sh, .13 * sh], [0, 0, 0], [fid, -1, t, t * .2], [0, 0, 1, 0], [rand(), 0, 0, 0]);
   }
 }
 function addLeaf(f, fid, t, axis, az, L) {
@@ -527,7 +527,7 @@ function step(dt) {
     f.glow *= Math.exp(-dt * .75); if (f.glow < .002) f.glow = 0;
     f.ruf *= Math.exp(-dt * 1.1); if (f.ruf < .002) f.ruf = 0;
     f.open += (f.ot - f.open) * (1 - Math.exp(-dt * .5));
-    f.grown = clamp((t - f.gs) / (f.kind === 'bud' ? 4.2 : 2.5));
+    f.grown = clamp((t - f.gs) / (f.kind === 'bud' ? 4.2 : 3.6));
     f.rev = f.kind === 'bud' ? f.grown : f.openAt ? .3 + .7 * clamp((t - f.openAt) / 1.4) : .3 * f.grown;
   }
   // the bud: swells a little per tap, bursts on the third into a lily
