@@ -99,11 +99,11 @@ const LP = {
 };
 const PALE = [1.0, 0.87, 0.93], NECTAR = [0.9, 0.84, 0.24], BACKP = [0.80, 0.44, 0.58], BACKG = [0.64, 0.70, 0.34];
 const PEO = {
-  blush:   { deep: [0.80, 0.18, 0.42], mid: [0.98, 0.40, 0.62], hot: [1.0, 0.62, 0.78], rim: [1.0, 0.92, 0.95] },
-  coral:   { deep: [0.84, 0.16, 0.20], mid: [1.0, 0.40, 0.36], hot: [1.0, 0.64, 0.54], rim: [1.0, 0.92, 0.88] },
-  fuchsia: { deep: [0.66, 0.02, 0.40], mid: [0.92, 0.22, 0.60], hot: [1.0, 0.56, 0.80], rim: [1.0, 0.88, 0.95] },
-  lilac:   { deep: [0.42, 0.18, 0.72], mid: [0.66, 0.42, 0.92], hot: [0.84, 0.70, 1.0],  rim: [0.98, 0.95, 1.0] },
-  blush2:  { deep: [0.88, 0.28, 0.40], mid: [1.0, 0.50, 0.58], hot: [1.0, 0.72, 0.74], rim: [1.0, 0.94, 0.92] },
+  blush:   { deep: [0.70, 0.04, 0.30], mid: [1.0, 0.30, 0.58],  hot: [1.0, 0.60, 0.80], rim: [1.0, 0.88, 0.95] },
+  coral:   { deep: [0.74, 0.05, 0.10], mid: [1.0, 0.34, 0.28],  hot: [1.0, 0.62, 0.42], rim: [1.0, 0.90, 0.78] },
+  fuchsia: { deep: [0.50, 0.0, 0.38],  mid: [0.94, 0.10, 0.60], hot: [1.0, 0.50, 0.85], rim: [1.0, 0.86, 0.97] },
+  lilac:   { deep: [0.30, 0.06, 0.66], mid: [0.58, 0.30, 0.98], hot: [0.82, 0.62, 1.0],  rim: [0.96, 0.92, 1.0] },
+  blush2:  { deep: [0.78, 0.10, 0.28], mid: [1.0, 0.40, 0.52], hot: [1.0, 0.68, 0.72], rim: [1.0, 0.92, 0.90] },
 };
 
 function frameOf(center, axis) {
@@ -276,6 +276,7 @@ function buildPeonies() {
           const v = rnd(-1, 1), e = Math.abs(v), um = umax(v), u = um * Math.pow(rand(), .8), q = u / um;
           const wd = (.22 + .78 * Math.sin(Math.PI * .5 * Math.min(1, u / .72))) * (1 - .3 * smooth(.7, 1.05, u)) * wf;
           let c = mix3(pal.deep, pal.mid, clamp(q * 1.25 + .1 - ring * .08));
+          if (ring >= 2) c = mix3(c, [1, .78, .36], (1 - smooth(.05, .4, q)) * (1 - smooth(.2, .7, e)) * .55);   // warm glowing heart
           if (q > .78 || e > .9) c = mix3(c, pal.hot, Math.max((q - .78) / .22, (e - .9) / .1));
           if (q > .95) c = mix3(c, pal.rim, (q - .95) / .05 * .7);
           if (Math.sin(v * 26 + ph) > .93) c = mix3(c, pal.deep, .35);                 // veins
@@ -283,13 +284,13 @@ function buildPeonies() {
           // each petal reads on its own: shadow band inside the edge, a bright rim line, a dark base
           const edge = (1 - .45 * smooth(.6, .9, e) * (1 - smooth(.9, .97, e))) * (.6 + .4 * smooth(0, .3, q));
           const g = pb * edge * rnd(.88, 1.1) * (rand() < .03 ? 1.35 : 1); c = c.map(x => Math.min(1, x * g));
-          if (e > .91 || q > .97) c = mix3(c, pal.rim, .6);
+          if (e > .91 || q > .97) c = mix3(c, ring < 2 ? pal.rim : pal.hot, .5);
           let back = mix3(mix3(pal.deep, pal.mid, .45 + .4 * q), [.55, .62, .3], (1 - q) * .12).map(x => x * .92 * pb * edge);
           if (e > .91 || q > .97) back = mix3(back, pal.hot, .55);
           putP(PP, [u, v, wd, cup], [az, ring, L, fid], [rand(), freq, phase, 0], c, back);
           if (k % 45 === 0) { const s2 = rand(), f2 = rnd(.6, 1.4); putP(PS, [u, v, wd, cup], [az, ring, L, fid], [s2, f2, phase, 4], c, back); putP(PS, [u, v, wd, cup], [az, ring, L, fid], [s2, f2, phase, 3], c, back); }
         }
-        if (ring === 0) for (let k = 0; k < 420 * dens; k++) {          // fuzzy glowing rim
+        for (let k = 0; k < [420, 260, 200, 150, 110, 80][ring] * dens; k++) {          // fuzzy glowing rim
           const v = rand() < .5 ? -rnd(.85, 1) : rnd(.85, 1), u = umax(v) * rnd(.2, 1), wd = (.22 + .78 * Math.sin(Math.PI * .5 * Math.min(1, u / .72))) * (1 - .3 * smooth(.7, 1.05, u)) * wf, s = rand(), len = L * rnd(.02, .06);
           putP(PHr, [u, v, wd, cup], [az, ring, L, fid], [s, freq, phase, 1], [.98, .82, .9], [len, 0, 0]);
           putP(PHr, [u, v, wd, cup], [az, ring, L, fid], [s, freq, phase, 2], [1, .96, .98], [len, 0, 0]);
@@ -417,7 +418,14 @@ void main(){
   if (kind < 4.5) {
     float diff = abs(dot(n, LIGHT)), front = n.z > 0.0 ? 1.0 : 0.0;
     col = (kind > .5 && kind < 2.5) ? aC1 : mix(aC2, aC1, front);
-    col *= .42 + .72*diff;
+    col *= .3 + .95*diff;
+    col += col*pow(diff, 8.0)*.7;                                   // glossy highlight in the petal's own hue
+    if (kind < .5) {
+      float fres = pow(1.0 - abs(n.z), 2.0);
+      col = mix(col, uAura*1.05, fres*.4);                          // iridescent edges, like the lilies
+      col *= 1.0 + .16*sin(uT*.9 + aQ.z + u*3.0);                   // each petal shimmers on its own
+      if (fract(aQ.x*53.0 + uT*.35) > .972) col *= 1.75;            // twinkling grains
+    }
   }
   col = shimmer(col, G.x, kind > 4.5 ? 0.0 : clamp(1.0 - u, 0.0, 1.0));
   if (kind > 2.5 && kind < 4.5) { vC = streak(pos, col, F, kind, aQ.x, aQ.y); return; }
@@ -527,6 +535,7 @@ function step(dt) {
       game.cur = { f, p: pick(GPTS[fid]), t0: t, hit: 0, side: rand() < .5 ? -1 : 1 }; game.last = f;
     }
   }
+  if (P.has('skip') && !game.winAt && t > tText) game.winAt = t;
   if (game.winAt && mode === 'lily' && t > game.winAt + 1.6) startStory();
   for (const p of game.sparks) { p.life += dt; p.vy += 260 * dt; p.vx *= .985; p.x += p.vx * dt; p.y += p.vy * dt; }
   game.sparks = game.sparks.filter(p => p.life < p.max);
