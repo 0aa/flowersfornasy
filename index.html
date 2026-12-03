@@ -167,7 +167,7 @@ function addPetal(fr, o, mode, nPts, nHair, ids) {
     const W = fr.pt(Pp), key = keyBase + keySpan * (u * .85 + rand() * .15);
     const A = [fid, pid, stemT, key], B = [...hinge, amp * u], C = [rand(), freq, phase, 0];
     putS(SP, W, c, [0, 0, 0], A, B, C);
-    if (mode === 'lily' && i % 60 === 0) (GPTS[fid] = GPTS[fid] || []).push(W);
+    if (mode !== 'leaf' && i % 60 === 0) (GPTS[fid] = GPTS[fid] || []).push(W);
     if (mode !== 'leaf' && i % 55 === 0) { const s2 = rand(), f2 = rnd(.6, 1.4); putS(SS, W, c, [0, 0, 0], A, B, [s2, f2, phase, 4]); putS(SS, W, c, [0, 0, 0], A, B, [s2, f2, phase, 3]); }
   }
   for (let i = 0; i < nHair; i++) {
@@ -260,7 +260,7 @@ function buildStatic() {
   addLeaf(FL[1], 1, .72, [-.4, .85, .3], 3.4, .7);
   addLeaf(FL[4], 4, .5, [-.6, .5, .4], 3.0, .74);
   // every load the lilies get a different shuffle of colours, so each bud is a surprise
-  const pool = ['crimson', 'rose', 'fuchsia', 'coral', 'white', 'sunset'].sort(() => Math.random() - .5);
+  const pool = ['crimson', 'fuchsia', 'coral', 'white', 'sunset'].sort(() => Math.random() - .5);
   FL.filter(f => f.kind === 'lily').forEach((f, i) => f.pal = pool[i]); L5.pal = pool[3];
   FL.forEach((f, i) => {
     if (f.kind === 'bud') { const pid = PID++; f.pids = [pid]; petalInfo[pid] = { mid: f.c, fid: i }; addBud(f, i, pid); return; }
@@ -483,8 +483,9 @@ function resetState() {
   t = 0; mode = 'lily'; textStarted = false;
   FL.forEach(f => Object.assign(f, { th: 0, om: 0, glow: 0, ruf: 0, open: 0, ot: 0, rev: 0, taps: 0, swell: 0 }));
   Object.assign(L5, { th: 0, om: 0, glow: 0, ruf: 0, burst: 0, bloom: 0, rev: 0 });
-  FL.forEach(f => { f.openAt = P.has('skip') && f.kind !== 'bud' ? -99 : 0; f.bloom = (f.kind === 'bud' || P.has('skip')) ? 1 : 0; f.taps = 0; f.swell = 1; });
-  if (P.has('skip')) L5.burst = -99;
+  const pre = P.has('skip') || P.has('r2');
+  FL.forEach(f => { f.openAt = pre && f.kind !== 'bud' ? -99 : 0; f.bloom = (f.kind === 'bud' || pre) ? 1 : 0; f.taps = 0; f.swell = 1; });
+  if (pre) L5.burst = -99;
   Object.assign(game, { on: false, round: 1, hits: 0, cur: null, next: 0, sparks: [], winAt: 0, last: null, cool: 0 });
   fall.forEach(p => { p.on = 0; p.o = [0, 0, 0]; p.ang = 0; });
   tText = Math.max(...FL.map(f => f.gs)) + 4.4;
@@ -552,9 +553,9 @@ function step(dt) {
     const c = game.cur;
     if (c && t - c.t0 > (c.hit ? .5 : G_FLY + G_LIVE + G_FADE)) { game.cur = null; game.next = t + rnd(.8, 1.7); }
     if (game.round === 2 && !game.cur && t > game.next) {
-      const targets = [...FL.filter(f => f.kind === 'lily' || f.kind === 'droop'), ...(L5.bloom > .9 ? [L5] : [])].filter(f => f !== game.last || Math.random() < .25);
-      const f = pick(targets), fid = f === L5 ? 5 : FL.indexOf(f);
-      game.cur = { f, p: pick(GPTS[fid]), t0: t, hit: 0, side: rand() < .5 ? -1 : 1 }; game.last = f;
+      const targets = [...FL.filter(f => f.kind === 'lily' || f.kind === 'droop'), ...(L5.bloom > .9 ? [L5] : [])].filter(f => GPTS[f === L5 ? 5 : FL.indexOf(f)] && (f !== game.last || Math.random() < .25));
+      const f = targets.length ? pick(targets) : null, fid = f === L5 ? 5 : FL.indexOf(f);
+      if (f) { game.cur = { f, p: pick(GPTS[fid]), t0: t, hit: 0, side: rand() < .5 ? -1 : 1 }; game.last = f; }
     }
   }
   if (P.has('skip') && !game.winAt && t > tText) game.winAt = t;
@@ -733,7 +734,8 @@ function draw() {
 }
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000 || .016) * TS; last = now;
-  step(dt); draw(); requestAnimationFrame(frame);
+  requestAnimationFrame(frame);           // keep the loop alive even if a frame throws
+  step(dt); draw();
 }
 function start() {
   resetState();
