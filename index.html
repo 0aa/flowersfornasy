@@ -93,6 +93,8 @@ FL.forEach(f => { f.a = norm(f.a); f.R = f.kind === 'lily' ? f.L * .74 : .6; });
 
 const LP = {
   crimson: { base: [0.82, 0.05, 0.30], edge: [0.98, 0.36, 0.58], deep: [0.44, 0.0, 0.15] },
+  white:   { base: [0.97, 0.90, 0.94], edge: [1.0, 1.0, 1.0],    deep: [0.78, 0.40, 0.55] },
+  sunset:  { base: [1.0, 0.48, 0.10],  edge: [1.0, 0.80, 0.36],  deep: [0.66, 0.12, 0.02] },
   coral:   { base: [0.96, 0.30, 0.26], edge: [1.0, 0.64, 0.52],  deep: [0.55, 0.04, 0.08] },
   rose:    { base: [0.90, 0.14, 0.32], edge: [1.0, 0.50, 0.62],  deep: [0.52, 0.02, 0.16] },
   fuchsia: { base: [0.66, 0.06, 0.62], edge: [0.94, 0.44, 0.90], deep: [0.30, 0.0, 0.34] },
@@ -204,16 +206,16 @@ function addStamens(fr, L, fid, pid) {
     }
   }
 }
-function addBud(f, fid, pid) {
-  const fr = frameOf(f.c, f.a), L = f.L;
+function addBud(f, fid, pid, Lb, cover) {               // cover: a green bud hiding a lily (its own scale, shown before the lily)
+  const fr = frameOf(f.c, f.a), L = Lb || f.L;
   for (let i = 0; i < 8000; i++) {
     const s = rand(), th = rnd(0, TAU), rib = Math.cos(3 * th);
     const rad = .17 * L * Math.pow(Math.sin(Math.PI * Math.pow(s, .72)), .8) * (1 + .1 * rib);
     const p = fr.pt([rad * Math.cos(th), rad * Math.sin(th), s * L]);
     let n = fr.dir(norm([Math.cos(th), Math.sin(th), .25 - s * .5])); if (n[2] < 0) n = n.map(x => -x);
-    let c = mix3([.28, .46, .14], [.95, .62, .78], smooth(.15, .9, s)); if (rib < -.75) c = mix3(c, [.3, .4, .1], .6);
+    let c = mix3([.26, .46, .14], [.72, .84, .42], smooth(.15, .9, s));   // neutral green: the colour inside stays a surprise if (rib < -.75) c = mix3(c, [.3, .4, .1], .6);
     const sh = (.3 + .8 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2])) * rnd(.85, 1.15);
-    const col = c.map(x => Math.min(1, x * sh)), A = [fid, pid, 1, .3 + .7 * s], B = [...fr.dir([1, 0, 0]), .05 * s], C = [rand(), .5, rnd(0, 6), 0];
+    const col = c.map(x => Math.min(1, x * sh)), A = [fid, cover ? -2 : pid, 1, cover ? .15 + .15 * s : .3 + .7 * s], B = [...fr.dir([1, 0, 0]), .05 * s], C = [rand(), .5, rnd(0, 6), 0];
     putS(SP, p, col, [0, 0, 0], A, B, C);
     if (i % 22 === 0) { const d = fr.dir(norm([Math.cos(th) + rnd(-.4, .4), Math.sin(th) + rnd(-.4, .4), rnd(-.3, .5)])).map(x => x * L * rnd(.02, .05)); putS(SH, p, [.9, .88, .5], d, A, B, [rand(), .5, 0, 1]); putS(SH, p, [1, 1, .85], d, A, B, [rand(), .5, 0, 2]); }
     if (i % 50 === 0) { const s2 = rand(), f2 = rnd(.6, 1.4); putS(SS, p, col, [0, 0, 0], A, B, [s2, f2, 0, 4]); putS(SS, p, col, [0, 0, 0], A, B, [s2, f2, 0, 3]); }
@@ -257,7 +259,13 @@ function buildStatic() {
   addLeaf(FL[0], 0, .35, [.45, .8, .3], .9, .72);
   addLeaf(FL[1], 1, .72, [-.4, .85, .3], 3.4, .7);
   addLeaf(FL[4], 4, .5, [-.6, .5, .4], 3.0, .74);
-  FL.forEach((f, i) => { if (f.kind === 'bud') { const pid = PID++; f.pids = [pid]; petalInfo[pid] = { mid: f.c, fid: i }; addBud(f, i, pid); } else addLily(f, i); });
+  // every load the lilies get a different shuffle of colours, so each bud is a surprise
+  const pool = ['crimson', 'rose', 'fuchsia', 'coral', 'white', 'sunset'].sort(() => Math.random() - .5);
+  FL.filter(f => f.kind === 'lily').forEach((f, i) => f.pal = pool[i]); L5.pal = pool[3];
+  FL.forEach((f, i) => {
+    if (f.kind === 'bud') { const pid = PID++; f.pids = [pid]; petalInfo[pid] = { mid: f.c, fid: i }; addBud(f, i, pid); return; }
+    addLily(f, i); f.Lb = f.L * (f.kind === 'droop' ? .6 : .66); addBud(f, i, -2, f.Lb, true);
+  });
   const bud = FL.find(f => f.kind === 'bud'); L5.c = bud.c; L5.a = bud.a; L5.bud = bud; addLily(L5, 5);
 }
 
@@ -356,7 +364,8 @@ void main(){
   if (aB.w != 0.0) p = F.xyz + rotA(p - F.xyz, aB.xyz, aB.w*(sin(uT*aC.y + aC.z) + G.w*2.6*sin(uT*7.0 + aC.z*3.0)));
   if (aA.z > .99) {                                     // x: how far petals have unfolded, y: scale (bud swelling)
     vec4 X2 = uX2[fid];
-    if (X2.x < .999 && dot(aB.xyz, aB.xyz) > .01) p = F.xyz + rotA(p - F.xyz, normalize(aB.xyz), -(1.0 - X2.x)*X2.z);
+    if (aA.y < -1.5) p = F.xyz + (p - F.xyz)*X2.w;     // green bud that hides a lily
+    else if (X2.x < .999 && dot(aB.xyz, aB.xyz) > .01) p = F.xyz + rotA(p - F.xyz, normalize(aB.xyz), -(1.0 - X2.x)*X2.z);
     if (aB.w < 0.0) p = F.xyz + (p - F.xyz)*mix(.3, 1.0, X2.x);   // stamens tuck in while the lily sleeps
     p = F.xyz + (p - F.xyz)*X2.y;
   }
@@ -474,7 +483,8 @@ function resetState() {
   t = 0; mode = 'lily'; textStarted = false;
   FL.forEach(f => Object.assign(f, { th: 0, om: 0, glow: 0, ruf: 0, open: 0, ot: 0, rev: 0, taps: 0, swell: 0 }));
   Object.assign(L5, { th: 0, om: 0, glow: 0, ruf: 0, burst: 0, bloom: 0, rev: 0 });
-  FL.forEach(f => { f.openAt = 0; f.bloom = (f.kind === 'bud' || P.has('skip')) ? 1 : 0; });
+  FL.forEach(f => { f.openAt = P.has('skip') && f.kind !== 'bud' ? -99 : 0; f.bloom = (f.kind === 'bud' || P.has('skip')) ? 1 : 0; f.taps = 0; f.swell = 1; });
+  if (P.has('skip')) L5.burst = -99;
   Object.assign(game, { on: false, round: 1, hits: 0, cur: null, next: 0, sparks: [], winAt: 0, last: null, cool: 0 });
   fall.forEach(p => { p.on = 0; p.o = [0, 0, 0]; p.ang = 0; });
   tText = Math.max(...FL.map(f => f.gs)) + 4.4;
@@ -516,10 +526,11 @@ function step(dt) {
     f.glow *= Math.exp(-dt * .75); if (f.glow < .002) f.glow = 0;
     f.ruf *= Math.exp(-dt * 1.1); if (f.ruf < .002) f.ruf = 0;
     f.open += (f.ot - f.open) * (1 - Math.exp(-dt * .5));
-    f.rev = clamp((t - f.gs) / 4.2);
+    f.grown = clamp((t - f.gs) / (f.kind === 'bud' ? 4.2 : 2.5));
+    f.rev = f.kind === 'bud' ? f.grown : f.openAt ? .3 + .7 * clamp((t - f.openAt) / 1.4) : .3 * f.grown;
   }
   // the bud: swells a little per tap, bursts on the third into a lily
-  for (const f of FL) if (f.kind === 'bud') { f.swell = f.swell || 1; f.swell += (1 + .12 * Math.min(f.taps, 2) - f.swell) * (1 - Math.exp(-dt * 4)); }
+  for (const f of FL) { f.swell += (1 + .12 * Math.min(f.taps, 2) - f.swell) * (1 - Math.exp(-dt * 4)); }
   for (const f of FL) if (f.openAt) f.bloom = 1 - Math.pow(1 - clamp((t - f.openAt) / 3.2), 3);
   L5.th = L5.bud.th; L5.glow *= Math.exp(-dt * .75); L5.ruf *= Math.exp(-dt * 1.1);
   if (L5.burst) { const k = t - L5.burst; L5.rev = clamp(k / 1.4); L5.bloom = 1 - Math.pow(1 - clamp(k / 3.2), 3); }
@@ -557,7 +568,7 @@ const ptr = { x: 0, y: 0, down: false, grab: null, st: 0, moved: 0 };
 function nearest(x, y) {
   const R = camR(); let best = 1e9, out = null;
   const list = L5.burst && mode !== 'peony' ? [...FL.filter(f => f.kind !== 'bud'), L5] : FL;
-  for (const f of list) { if (f.rev < .6) continue; const hc = f.kind === 'bud' ? f.c.map((x, i) => x + f.a[i] * f.L * .5) : f.c; const s = toScreen(swayPt(hc, f.th), R), r = (f.kind === 'lily' ? .55 : f.kind === 'bud' ? .45 : .35) * f.L * Fz / s[2] * H / 2, d = Math.hypot(s[0] - x, s[1] - y); if (d < r && d < best) { best = d; out = f; } }
+  for (const f of list) { if (f !== L5 && f.grown < .9) continue; const sl = isSleeping(f), Lb = f.Lb || f.L, hc = sl ? f.c.map((x, i) => x + f.a[i] * Lb * .5) : f.c; const s = toScreen(swayPt(hc, f.th), R), r = (sl ? .45 * Lb : (f.kind === 'lily' ? .55 : .35) * f.L) * Fz / s[2] * H / 2, d = Math.hypot(s[0] - x, s[1] - y); if (d < r && d < best) { best = d; out = f; } }
   return out;
 }
 cv.addEventListener('pointerdown', e => { Object.assign(ptr, { x: e.clientX, y: e.clientY, down: true, st: performance.now(), moved: 0, grab: nearest(e.clientX, e.clientY) }); cv.setPointerCapture(e.pointerId); });
@@ -573,13 +584,9 @@ const up = () => {
     const f = ptr.grab || nearest(ptr.x, ptr.y);
     tryCatch(f, ptr.x, ptr.y);
     if (f === L5) { L5.glow = 1; L5.ruf = 1; L5.bud.om += (rand() < .5 ? -1 : 1) * .3; }
-    else if (f && f.kind === 'bud' && mode === 'lily' && !L5.burst) {
-      f.taps++; f.glow = 1; f.ruf = 1; f.om += (rand() < .5 ? -1 : 1) * .45;
-      if (f.taps >= 3) { L5.burst = t; L5.glow = 1; }
-      if (game.round === 1) dots(woken());
-    }
-    else if (f && mode === 'lily' && f.kind !== 'bud' && !f.openAt && f.bloom < 1) {      // wake a sleeping lily
-      f.openAt = t; f.glow = 1; f.ruf = 1; f.om += (rand() < .5 ? -1 : 1) * .3;
+    else if (f && mode === 'lily' && isSleeping(f)) {                // a green bud: three taps and it opens
+      f.taps++; f.glow = 1; f.ruf = 1; f.om += (rand() < .5 ? -1 : 1) * .18;
+      if (f.taps >= 3) { if (f.kind === 'bud') { L5.burst = t; L5.glow = 1; } else f.openAt = t; }
       if (game.round === 1) dots(woken());
     }
     else if (f) { if (mode === 'peony' && f.ot === 0) f.ot = 1; else f.glow = 1; f.ruf = 1; f.om += (rand() < .5 ? -1 : 1) * .3; }
@@ -621,8 +628,9 @@ function tryCatch(f, x, y) {
   }
 }
 // round 1: wake the bud (3 taps) · round 2: catch 5 golden lights
+const isSleeping = f => f && f !== L5 && (f.kind === 'bud' ? !L5.burst : !f.openAt);
 const woken = () => FL.filter(f => f.kind !== 'bud' && f.openAt).length + (L5.burst ? 1 : 0);
-const ROUNDS = { 1: [5, 'Round 1 ✦ wake all five lilies — tap each one (the bud needs three taps)'], 2: [5, 'Round 2 ✦ catch the golden light — tap the flower it touches'] };
+const ROUNDS = { 1: [5, 'Round 1 ✦ five sleeping buds — tap each three times to see what blooms'], 2: [5, 'Round 2 ✦ catch the golden light — tap the flower it touches'] };
 function dots(n) { [...$('prog').children].forEach((d, i) => d.classList.toggle('on', i < n)); }
 function setRound(r) {
   game.round = r; const [n, txt] = ROUNDS[r];
@@ -631,9 +639,9 @@ function setRound(r) {
   setTimeout(() => { pr.innerHTML = '<i></i>'.repeat(n); gi.textContent = txt; pr.style.opacity = 1; gi.style.opacity = 1; }, r === 1 ? 0 : 900);
 }
 function drawGame() {
-  if (game.on && game.round === 1 && mode === 'lily' && !L5.burst) {          // soft golden pulse around the bud
-    const b = FL.find(f => f.kind === 'bud'), e = toScreen(swayPt(b.c.map((x, i) => x + b.a[i] * b.L * .5), b.th), camR());
-    const k = (t * .7) % 1, r = (b.L * .3 * Fz / e[2] * H / 2) * (1 + k * .9);
+  if (game.on && game.round === 1 && mode === 'lily') for (const b of FL.filter(isSleeping)) {   // soft golden pulse around each sleeping bud
+    const Lb = b.Lb || b.L, e = toScreen(swayPt(b.c.map((x, i) => x + b.a[i] * Lb * .5), b.th), camR());
+    const k = (t * .7 + b.gs) % 1, r = (Lb * .3 * Fz / e[2] * H / 2) * (1 + k * .9);
     blx.save(); blx.globalCompositeOperation = 'lighter'; blx.strokeStyle = `rgba(255,210,110,${.55 * (1 - k)})`; blx.lineWidth = 2;
     blx.shadowColor = '#ffbf3a'; blx.shadowBlur = 12; blx.beginPath(); blx.arc(e[0], e[1], r, 0, TAU); blx.stroke(); blx.restore();
   }
@@ -700,7 +708,7 @@ function draw() {
   const budGone = L5.burst ? 1 - clamp((t - L5.burst) / .45) : 1;
   gl.uniform4fv(PS_.u.uFl, [...FL.flatMap(f => [...f.c, f.th]), ...L5.c, L5.th]);
   gl.uniform4fv(PS_.u.uG, [...FL.flatMap(f => [mode === 'peony' ? 0 : f.glow, f.rev, f.L, mode === 'peony' ? 0 : f.ruf]), mode === 'peony' ? 0 : L5.glow, L5.rev, L5.L, mode === 'peony' ? 0 : L5.ruf]);
-  gl.uniform4fv(PS_.u.uX2, [...FL.flatMap(f => [f.kind === 'bud' ? 1 : f.bloom, f.kind === 'bud' ? (f.swell || 1) * budGone : 1, f.kind === 'droop' ? .45 : 1.05, 0]), L5.bloom, 1, 1.05, 0]);
+  gl.uniform4fv(PS_.u.uX2, [...FL.flatMap(f => f.kind === 'bud' ? [1, f.swell * budGone, 1.05, 1] : [f.bloom, 1, f.kind === 'droop' ? .45 : 1.05, f.swell * (f.openAt ? 1 - clamp((t - f.openAt) / .45) : 1)]), L5.bloom, 1, 1.05, 1]);
   gl.uniform4fv(PS_.u.uPa, fall.flatMap(p => [...p.ax, p.ang]));
   gl.uniform4fv(PS_.u.uPo, fall.flatMap(p => [...p.o, p.on]));
   gl.uniform4fv(PS_.u.uPp, fall.flatMap(p => [...p.piv, 0]));
