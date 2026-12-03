@@ -32,8 +32,6 @@ body.notext #msg,body.talking #msg{opacity:0}
 .btn{position:fixed;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.07);color:rgba(255,220,235,.8);cursor:pointer;padding:0}
 .btn:focus-visible{outline:2px solid #ff8fc0}
 #re{right:10px;bottom:6px;font-size:20px;opacity:0;transition:opacity 1s}
-#tx{left:10px;bottom:6px;font:15px Georgia,serif}
-#tx[aria-pressed=true]{text-decoration:line-through;opacity:.6}
 #prog{position:fixed;top:18px;left:0;right:0;display:flex;justify-content:center;gap:12px;pointer-events:none;opacity:0;transition:opacity 1s}
 #prog i{width:12px;height:12px;border-radius:50%;border:1.5px solid rgba(255,215,120,.55);transition:background .4s,box-shadow .4s,transform .4s}
 #prog i.on{background:#ffd36a;border-color:#ffe9b0;box-shadow:0 0 10px #ffc23a,0 0 22px rgba(255,190,60,.7);transform:scale(1.15)}
@@ -49,14 +47,12 @@ body.notext #msg,body.talking #msg{opacity:0}
 <canvas id="gl"></canvas>
 <canvas id="bl"></canvas>
 <div id="vg"></div>
-<div id="msg"><div id="l1"></div><div id="l2"></div><div id="l3"></div></div>
 <div id="note"><div id="n1"></div><div id="n2"></div><div id="n3"></div></div>
 <div id="hint">drag a flower · swipe to turn · tap a flower</div>
 <div id="err">This needs WebGL, which this browser has turned off.</div>
 <div id="prog" aria-label="Progress"></div>
 <div id="gi"></div>
 <button class="btn" id="re" aria-label="Replay">↻</button>
-<button class="btn" id="tx" aria-label="Show text" aria-pressed="true">Aa</button>
 <script>
 {
 const P = new URLSearchParams(location.search);
@@ -638,7 +634,7 @@ function typeLines(els, texts, speed, done) {
   go();
 }
 function typeText() {
-  typeLines([$('l1'), $('l2')], [T1, T2], 85, () => { $('l3').textContent = T3; $('l3').style.opacity = 1; setTimeout(() => { $('hint').style.opacity = 1; $('re').style.opacity = 1; }, 2000); });
+  setTimeout(() => { $('hint').style.opacity = 1; $('re').style.opacity = 1; }, 2000);
 }
 function goldEnd(c) { const th = c.f === L5 ? L5.th : c.f.th; return toScreen(swayPt(c.p, th), camR()); }
 function tryCatch(f, x, y) {
@@ -776,13 +772,12 @@ function frame(now) {
 }
 function start() {
   resetState();
-  for (const id of ['l1', 'l2', 'l3', 'n1', 'n2', 'n3']) $(id).textContent = '';
-  $('l3').style.opacity = 0; $('hint').style.opacity = 0; $('re').style.opacity = 0; $('note').style.opacity = 0;
+  for (const id of ['n1', 'n2', 'n3']) $(id).textContent = '';
+  $('hint').style.opacity = 0; $('re').style.opacity = 0; $('note').style.opacity = 0;
   $('hint').textContent = 'drag a flower · swipe to turn · tap a flower'; document.body.classList.remove('talking');
   $('prog').style.opacity = 0; $('prog').classList.remove('win'); $('prog').innerHTML = ''; $('gi').style.opacity = 0;
 }
 $('re').addEventListener('click', e => { e.stopPropagation(); start(); });
-$('tx').addEventListener('click', e => { e.stopPropagation(); const on = document.body.classList.toggle('notext'); $('tx').setAttribute('aria-pressed', on); $('tx').setAttribute('aria-label', on ? 'Show text' : 'Hide text'); });
 start(); requestAnimationFrame(t0 => { last = t0; requestAnimationFrame(frame); });
 }
 </script>
