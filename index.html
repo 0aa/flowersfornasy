@@ -34,10 +34,14 @@ body.notext #msg,body.talking #msg{opacity:0}
 #re{right:10px;bottom:6px;font-size:20px;opacity:0;transition:opacity 1s}
 #tx{left:10px;bottom:6px;font:15px Georgia,serif}
 #tx[aria-pressed=true]{text-decoration:line-through;opacity:.6}
-#hb{right:10px;top:10px;font-size:22px;color:#ff5c9d;text-shadow:0 0 10px #ff2f7f;animation:beat 1.4s infinite;transition:opacity .6s}
-#hb[hidden]{display:none}
+#prog{position:fixed;top:18px;left:0;right:0;display:flex;justify-content:center;gap:12px;pointer-events:none;opacity:0;transition:opacity 1s}
+#prog i{width:12px;height:12px;border-radius:50%;border:1.5px solid rgba(255,215,120,.55);transition:background .4s,box-shadow .4s,transform .4s}
+#prog i.on{background:#ffd36a;border-color:#ffe9b0;box-shadow:0 0 10px #ffc23a,0 0 22px rgba(255,190,60,.7);transform:scale(1.15)}
+#prog.win i{animation:beat 1s infinite}
+#gi{position:fixed;top:42px;left:16px;right:16px;text-align:center;color:rgba(255,228,175,.9);font:italic 500 19px/1.3 'Cormorant Garamond',Georgia,serif;
+  text-shadow:0 0 4px #000,0 0 14px rgba(255,190,80,.6);opacity:0;transition:opacity 1s;pointer-events:none}
 @keyframes beat{0%,100%{transform:scale(1)}12%{transform:scale(1.18)}24%{transform:scale(1)}36%{transform:scale(1.1)}}
-@media (prefers-reduced-motion:reduce){#hb{animation:none}}
+@media (prefers-reduced-motion:reduce){#prog.win i{animation:none}}
 #err{position:fixed;inset:0;display:none;place-items:center;color:#ffd6e6;font:16px/1.4 system-ui;text-align:center;padding:20px}
 </style>
 </head>
@@ -49,7 +53,8 @@ body.notext #msg,body.talking #msg{opacity:0}
 <div id="note"><div id="n1"></div><div id="n2"></div><div id="n3"></div></div>
 <div id="hint">drag a flower · swipe to turn · tap a flower</div>
 <div id="err">This needs WebGL, which this browser has turned off.</div>
-<button class="btn" id="hb" aria-label="Surprise">♥</button>
+<div id="prog" aria-label="Golden lights caught"><i></i><i></i><i></i><i></i><i></i></div>
+<div id="gi">catch the golden light ✦ tap the flower it touches</div>
 <button class="btn" id="re" aria-label="Replay">↻</button>
 <button class="btn" id="tx" aria-label="Show text" aria-pressed="true">Aa</button>
 <script>
@@ -67,6 +72,7 @@ const TAU = Math.PI * 2;
 let _s = 7130911;
 const rand = () => { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; };
 const rnd = (a, b) => a + rand() * (b - a);
+const pick = a => a[rand() * a.length | 0];
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -109,7 +115,7 @@ function frameOf(center, axis) {
 // vertex: pos3 col3 vec3 | A: fid, pid, stemT, key | B: hinge axis xyz, amp | C: seed, freq, phase, kind
 const SP = [], SH = [], SS = [];
 const putS = (arr, p, c, v, A, B, C) => arr.push(p[0], p[1], p[2], c[0], c[1], c[2], v[0], v[1], v[2], A[0], A[1], A[2], A[3], B[0], B[1], B[2], B[3], C[0], C[1], C[2], C[3]);
-let PID = 0; const petalInfo = [];
+let PID = 0; const petalInfo = [], GPTS = {};
 
 function petalSurface(o) {
   const N = 120, Rr = new Float32Array(N + 1), Zt = new Float32Array(N + 1), PH = new Float32Array(N + 1);
@@ -159,6 +165,7 @@ function addPetal(fr, o, mode, nPts, nHair, ids) {
     const W = fr.pt(Pp), key = keyBase + keySpan * (u * .85 + rand() * .15);
     const A = [fid, pid, stemT, key], B = [...hinge, amp * u], C = [rand(), freq, phase, 0];
     putS(SP, W, c, [0, 0, 0], A, B, C);
+    if (mode === 'lily' && i % 60 === 0) (GPTS[fid] = GPTS[fid] || []).push(W);
     if (mode !== 'leaf' && i % 55 === 0) { const s2 = rand(), f2 = rnd(.6, 1.4); putS(SS, W, c, [0, 0, 0], A, B, [s2, f2, phase, 4]); putS(SS, W, c, [0, 0, 0], A, B, [s2, f2, phase, 3]); }
   }
   for (let i = 0; i < nHair; i++) {
@@ -442,6 +449,8 @@ const ensurePeonies = () => { if (BP) return; buildPeonies(); BP = { pts: vbo(PP
 FL.forEach(f => { const fr = frameOf(f.c, f.a); f.X = fr.X; f.Y = fr.Y; f.Z = fr.Z; });
 
 // ======================= state & physics =======================
+const game = { on: false, hits: 0, cur: null, next: 0, sparks: [], winAt: 0, last: null };
+const G_FLY = .45, G_LIVE = 1.2, G_FADE = .4;
 let t = 0, last = 0, mode = 'lily', textStarted = false, tText = 0, tPeony = 0;
 const cam = { yaw: 0, yv: 0, px: 0, py: 0, tx: 0, ty: 0 };
 const fall = Array.from({ length: 30 }, () => ({ on: 0, ax: [0, 1, 0], ang: 0, w: 0, o: [0, 0, 0], v: [0, 0, 0], piv: [0, 0, 0] }));
@@ -449,6 +458,7 @@ function resetState() {
   t = 0; mode = 'lily'; textStarted = false;
   FL.forEach(f => Object.assign(f, { th: 0, om: 0, glow: 0, ruf: 0, open: 0, ot: 0, rev: 0, taps: 0, swell: 0 }));
   Object.assign(L5, { th: 0, om: 0, glow: 0, ruf: 0, burst: 0, bloom: 0, rev: 0 });
+  Object.assign(game, { on: false, hits: 0, cur: null, next: 0, sparks: [], winAt: 0, last: null, cool: 0 });
   fall.forEach(p => { p.on = 0; p.o = [0, 0, 0]; p.ang = 0; });
   tText = Math.max(...FL.map(f => f.gs)) + 4.4;
 }
@@ -506,6 +516,20 @@ function step(dt) {
   cam.yv += (-.8 * cam.yaw - 1.6 * cam.yv) * dt; cam.yaw += cam.yv * dt;
   cam.px += (cam.tx - cam.px) * .04; cam.py += (cam.ty - cam.py) * .04;
   if (t > tText && !textStarted) { textStarted = true; typeText(); }
+  // ---- mini-game: catch the golden light ----
+  if (mode === 'lily' && t > tText - 1.5 && !game.winAt) {
+    if (!game.on) { game.on = true; game.next = t + 1.2; $('prog').style.opacity = 1; $('gi').style.opacity = 1; }
+    const c = game.cur;
+    if (c && t - c.t0 > (c.hit ? .5 : G_FLY + G_LIVE + G_FADE)) { game.cur = null; game.next = t + rnd(.8, 1.7); }
+    if (!game.cur && t > game.next) {
+      const targets = [...FL.filter(f => f.kind === 'lily'), ...(L5.bloom > .9 ? [L5] : [])].filter(f => f !== game.last || Math.random() < .25);
+      const f = pick(targets), fid = f === L5 ? 5 : FL.indexOf(f);
+      game.cur = { f, p: pick(GPTS[fid]), t0: t, hit: 0, side: rand() < .5 ? -1 : 1 }; game.last = f;
+    }
+  }
+  if (game.winAt && mode === 'lily' && t > game.winAt + 1.6) startStory();
+  for (const p of game.sparks) { p.life += dt; p.vy += 260 * dt; p.vx *= .985; p.x += p.vx * dt; p.y += p.vy * dt; }
+  game.sparks = game.sparks.filter(p => p.life < p.max);
 }
 
 // ======================= input =======================
@@ -527,6 +551,7 @@ const up = () => {
   if (!ptr.down) return; ptr.down = false;
   if (ptr.moved < 12 && performance.now() - ptr.st < 350) {
     const f = ptr.grab || nearest(ptr.x, ptr.y);
+    tryCatch(f, ptr.x, ptr.y);
     if (f === L5) { L5.glow = 1; L5.ruf = 1; L5.bud.om += (rand() < .5 ? -1 : 1) * .3; }
     else if (f && f.kind === 'bud' && mode === 'lily' && !L5.burst) {
       f.taps++; f.glow = 1; f.ruf = 1; f.om += (rand() < .5 ? -1 : 1) * .45;
@@ -551,13 +576,60 @@ function typeLines(els, texts, speed, done) {
 function typeText() {
   typeLines([$('l1'), $('l2')], [T1, T2], 85, () => { $('l3').textContent = T3; $('l3').style.opacity = 1; setTimeout(() => { $('hint').style.opacity = 1; $('re').style.opacity = 1; }, 2000); });
 }
-$('hb').addEventListener('click', e => {
-  e.stopPropagation(); if (mode !== 'lily') return; mode = 'talk';
-  $('hb').style.opacity = 0; setTimeout(() => $('hb').hidden = true, 600);
+function goldEnd(c) { const th = c.f === L5 ? L5.th : c.f.th; return toScreen(swayPt(c.p, th), camR()); }
+function tryCatch(f, x, y) {
+  if (!game.on || game.winAt || mode !== 'lily' || (f && f.kind === 'bud')) return;
+  const c = game.cur, miss = () => { game.cool = t + .7; };          // no spamming: a wrong tap locks taps briefly
+  if (t < (game.cool || 0)) return;
+  if (!c || c.hit) return miss();
+  const k = t - c.t0; if (k < G_FLY * .6 || k > G_FLY + G_LIVE) return miss();
+  const e = goldEnd(c);
+  if (f !== c.f && Math.hypot(e[0] - x, e[1] - y) > 70) return miss();
+  c.hit = 1; c.t0 = t; game.hits++;
+  c.f.glow = 1; c.f.ruf = 1;
+  for (let i = 0; i < 34; i++) { const a = rnd(0, TAU), v = rnd(60, 320); game.sparks.push({ x: e[0], y: e[1], vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, life: 0, max: rnd(.6, 1.3), r: rnd(1.2, 2.8) }); }
+  [...$('prog').children].forEach((d, i) => d.classList.toggle('on', i < game.hits));
+  if (game.hits >= 2) $('gi').style.opacity = 0;
+  if (game.hits >= 5) {
+    game.winAt = t; $('prog').classList.add('win');
+    [...FL, L5].forEach(g => { g.glow = 1; g.ruf = 1; });
+  }
+}
+function drawGame() {
+  const c = game.cur;
+  blx.save(); blx.globalAlpha = 1; blx.globalCompositeOperation = 'lighter';
+  if (c) {
+    const e = goldEnd(c), k = t - c.t0, x0 = c.side < 0 ? -10 : W + 10;
+    let head = 1, a = 1;
+    if (c.hit) { a = 1 - k / .5; }
+    else if (k < G_FLY) head = 1 - Math.pow(1 - k / G_FLY, 3);
+    else if (k > G_FLY + G_LIVE) a = 1 - (k - G_FLY - G_LIVE) / G_FADE;
+    a = clamp(a);
+    const hx = x0 + (e[0] - x0) * head, pulse = .75 + .25 * Math.sin(t * 14);
+    const gr = blx.createLinearGradient(x0, 0, hx, 0);
+    gr.addColorStop(0, 'rgba(255,200,90,0)'); gr.addColorStop(.6, `rgba(255,205,100,${.55 * a})`); gr.addColorStop(1, `rgba(255,236,170,${a})`);
+    blx.strokeStyle = gr; blx.lineWidth = 2.6; blx.shadowColor = '#ffbf3a'; blx.shadowBlur = 14;
+    blx.beginPath(); blx.moveTo(x0, e[1]); blx.lineTo(hx, e[1]); blx.stroke();
+    if (head >= 1 && !c.hit) {
+      const g = blx.createRadialGradient(e[0], e[1], 0, e[0], e[1], 26 * pulse);
+      g.addColorStop(0, `rgba(255,240,190,${a})`); g.addColorStop(.35, `rgba(255,200,80,${.6 * a})`); g.addColorStop(1, 'rgba(255,180,60,0)');
+      blx.fillStyle = g; blx.beginPath(); blx.arc(e[0], e[1], 26 * pulse, 0, TAU); blx.fill();
+    }
+    if (c.hit) {
+      blx.strokeStyle = `rgba(255,220,130,${a})`; blx.lineWidth = 2; blx.beginPath(); blx.arc(e[0], e[1], 10 + 90 * (k / .5), 0, TAU); blx.stroke();
+    }
+  }
+  blx.shadowBlur = 8; blx.shadowColor = '#ffbf3a';
+  for (const p of game.sparks) { blx.fillStyle = `rgba(255,${200 + 40 * Math.random() | 0},120,${1 - p.life / p.max})`; blx.beginPath(); blx.arc(p.x, p.y, p.r, 0, TAU); blx.fill(); }
+  blx.restore();
+}
+function startStory() {
+  if (mode !== 'lily') return; mode = 'talk'; game.cur = null;
+  $('gi').style.opacity = 0; setTimeout(() => { $('prog').style.opacity = 0; }, 1500);
   document.body.classList.add('talking'); for (const id of ['n1', 'n2', 'n3']) $(id).textContent = ''; $('note').style.opacity = 1;
   setTimeout(ensurePeonies, 50);
   typeLines([$('n1'), $('n2'), $('n3')], NOTE, 60, () => setTimeout(toPeonies, 600));
-});
+}
 function toPeonies() {
   ensurePeonies(); mode = 'peony'; tPeony = t;
   [...FL, ...(L5.burst ? [L5] : [])].forEach(f => (f.pids || []).forEach(pid => {
@@ -608,6 +680,7 @@ function draw() {
   // soft bloom
   smx.clearRect(0, 0, sm.width, sm.height); smx.drawImage(cv, 0, 0, sm.width, sm.height);
   blx.clearRect(0, 0, W, H); blx.globalAlpha = .45 + .45 * Math.max(L5.glow, ...FL.map(f => f.glow)); blx.drawImage(sm, 0, 0, W, H);
+  drawGame();
 }
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000 || .016) * TS; last = now;
@@ -618,7 +691,7 @@ function start() {
   for (const id of ['l1', 'l2', 'l3', 'n1', 'n2', 'n3']) $(id).textContent = '';
   $('l3').style.opacity = 0; $('hint').style.opacity = 0; $('re').style.opacity = 0; $('note').style.opacity = 0;
   $('hint').textContent = 'drag a flower · swipe to turn · tap a flower'; document.body.classList.remove('talking');
-  $('hb').hidden = false; $('hb').style.opacity = 1;
+  $('prog').style.opacity = 0; $('prog').classList.remove('win'); [...$('prog').children].forEach(d => d.classList.remove('on')); $('gi').style.opacity = 0;
 }
 $('re').addEventListener('click', e => { e.stopPropagation(); start(); });
 $('tx').addEventListener('click', e => { e.stopPropagation(); const on = document.body.classList.toggle('notext'); $('tx').setAttribute('aria-pressed', on); $('tx').setAttribute('aria-label', on ? 'Show text' : 'Hide text'); });
